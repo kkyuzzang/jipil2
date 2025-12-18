@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>나이스 기반 이동수업 명렬표 생성기</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            .print-area { display: block !important; }
+            .page-break { page-break-before: always; }
+            body { background-color: white; padding: 0; }
+            .print-card { 
+                border: none !important; 
+                box-shadow: none !important; 
+                margin: 0 !important; 
+                padding: 0 !important;
+                width: 100% !important;
+            }
+            .print-divider {
+                border-left: 2px dashed #334155 !important;
+            }
+        }
+
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            transition: all 0.2s ease;
+        }
+        .drop-zone.active {
+            border-color: #6366f1;
+            background-color: #eff6ff;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-5xl mx-auto space-y-6">
+        <!-- Header -->
+        <header class="no-print bg-white p-8 rounded-3xl shadow-sm border border-slate-200">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="text-left">
+                    <h1 class="text-3xl font-black text-indigo-700 mb-2">📦 나이스 기반 이동수업 명렬표 생성기 v2</h1>
+                    <p class="text-slate-600 leading-relaxed text-sm">
+                        <span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">[나이스]-[교과담임]-[출결관리]-[교과시간별출석부출력]-[디스켓 클릭-xls저장]</span>한 엑셀 파일을 업로드 하여 학급별 지필평가 명렬표를 자동으로 <br>생성합니다.
+                        <span class="text-slate-400 font-medium">(한번에 여러 학급 업로드 가능)</span><br>
+                    </p>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="location.reload()" class="px-2 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-sm font-bold transition">초기화</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Input Section -->
+        <section class="no-print bg-white p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="space-y-2">
+                    <label class="text-sm font-bold text-slate-700 ml-1">과목명 / 시험 명칭</label>
+                    <input type="text" id="subjectName" placeholder="예: 2025학년도 1학기 지구과학I 1차 지필평가" 
+                           class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition font-semibold">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-bold text-slate-700 ml-1">나이스 엑셀 파일 업로드</label>
+                    <input type="file" id="fileInput" multiple accept=".xlsx, .xls, .csv" class="hidden">
+                    <div id="dropZone" class="drop-zone w-full py-3 px-4 rounded-xl text-center cursor-pointer text-slate-500 text-sm flex items-center justify-center gap-2 hover:bg-slate-50">
+                        <span id="dropZoneText">📁 파일을 클릭하거나 여기에 드래그하세요</span>
+                    </div>
+                </div>
+            </div>
+
+            <div id="fileList" class="flex flex-wrap gap-2"></div>
+
+            <button onclick="processFiles()" id="processBtn" class="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl transition shadow-lg shadow-indigo-100 text-lg">
+                학생 명단 분석하기
+            </button>
+        </section>
+
+        <!-- Config Section -->
+        <section id="configSection" class="no-print hidden bg-white p-8 rounded-3xl shadow-sm border border-slate-200 space-y-6">
+            <div class="flex items-center justify-between">
+                <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                    <span class="bg-indigo-100 p-2 rounded-lg text-indigo-600">⚙️</span> 분반 기준 설정
+                </h2>
+                <span id="totalStudentCount" class="text-sm font-bold text-indigo-500 bg-indigo-50 px-3 py-1 rounded-full"></span>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-slate-400 text-xs uppercase tracking-wider border-b border-slate-100">
+                            <th class="pb-3 pl-2">학급</th>
+                            <th class="pb-3 text-center">전체 인원</th>
+                            <th class="pb-3" colspan="2">분반 기준</th>
+                            <th class="pb-3">본반 예측</th>
+                            <th class="pb-3">이동반 예측</th>
+                        </tr>
+                    </thead>
+                    <tbody id="configsTableBody"></tbody>
+                </table>
+            </div>
+
+            <button onclick="generateLists()" class="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xl rounded-2xl shadow-xl shadow-emerald-100 transition">
+                명렬표 최종 생성
+            </button>
+        </section>
+
+        <!-- Print Area -->
+        <div id="printArea" class="space-y-12"></div>
+
+        <!-- Footer -->
+        <footer class="pt-12 pb-16 text-center space-y-4">
+            <div class="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-sm font-medium text-slate-500">
+                <span class="flex items-center gap-1.5">
+                    <span class="text-slate-400">만든 사람:</span> 
+                    <span class="text-indigo-600 font-bold">경기도 지구과학 교사 뀨짱</span>
+                </span>
+                <a href="https://open.kakao.com/o/s7hVU65h" target="_blank" class="flex items-center gap-1.5 hover:text-yellow-600 transition group">
+                    <span class="text-slate-400 group-hover:text-yellow-700">문의:</span> 
+                    <span class="border-b border-yellow-400 pb-0.5 group-hover:border-yellow-600 group-hover:text-yellow-700">카카오톡 오픈채팅</span>
+                </a>
+                <a href="https://eduarchive.tistory.com/" target="_blank" class="flex items-center gap-1.5 hover:text-indigo-700 transition group">
+                    <span class="text-slate-400 group-hover:text-indigo-800">블로그:</span> 
+                    <span class="border-b border-indigo-400 pb-0.5 group-hover:border-indigo-600 group-hover:text-indigo-800">뀨짱쌤의 교육자료 아카이브</span>
+                </a>
+            </div>
+            <p class="text-[10px] text-slate-400 uppercase tracking-widest no-print">All data is processed locally in your browser.</p>
+        </footer>
+    </div>
+
+    <script>
+        let allStudents = [];
+        let classConfigs = [];
+        let uploadedFiles = [];
+
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const fileListDisplay = document.getElementById('fileList');
+
+        dropZone.onclick = () => fileInput.click();
+        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('active'); };
+        dropZone.ondragleave = () => dropZone.classList.remove('active');
+        dropZone.ondrop = (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('active');
+            handleFiles(e.dataTransfer.files);
+        };
+        fileInput.onchange = (e) => handleFiles(e.target.files);
+
+        function handleFiles(files) {
+            uploadedFiles = [...uploadedFiles, ...Array.from(files)];
+            renderFileList();
+        }
+
+        function renderFileList() {
+            fileListDisplay.innerHTML = uploadedFiles.map((f, i) => `
+                <div class="flex items-center gap-2 bg-white px-3 py-1 rounded-full text-xs font-medium text-slate-600 border border-slate-200 shadow-sm">
+                    <span>${f.name}</span>
+                    <button onclick="removeFile(${i})" class="text-slate-400 hover:text-red-500 font-bold">×</button>
+                </div>
+            `).join('');
+        }
+
+        function removeFile(index) {
+            uploadedFiles.splice(index, 1);
+            renderFileList();
+        }
+
+        async function processFiles() {
+            if (uploadedFiles.length === 0) {
+                alert('파일을 먼저 업로드해주세요.');
+                return;
+            }
+
+            allStudents = [];
+            
+            for (const file of uploadedFiles) {
+                try {
+                    const data = await file.arrayBuffer();
+                    const workbook = XLSX.read(data);
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
+
+                    let colMap = { grade: -1, classId: -1, num: -1, name: -1 };
+                    let dataStartRow = -1;
+
+                    for (let r = 0; r < Math.min(jsonData.length, 30); r++) {
+                        const row = jsonData[r];
+                        if (!row) continue;
+                        
+                        row.forEach((cell, c) => {
+                            if (!cell) return;
+                            const val = String(cell).replace(/\s/g, '');
+                            if (val.includes('학년')) colMap.grade = c;
+                            if (val === '반') colMap.classId = c;
+                            if (val === '번호') colMap.num = c;
+                            if (val.includes('성명') || val.includes('이름')) colMap.name = c;
+                        });
+
+                        if (colMap.classId !== -1 && colMap.name !== -1) {
+                            dataStartRow = r + 1;
+                            break;
+                        }
+                    }
+
+                    if (dataStartRow === -1) continue;
+
+                    for (let i = dataStartRow; i < jsonData.length; i++) {
+                        const row = jsonData[i];
+                        if (!row || !row[colMap.name]) continue;
+
+                        const grade = row[colMap.grade];
+                        const cls = row[colMap.classId];
+                        const num = row[colMap.num];
+                        const name = row[colMap.name];
+
+                        if (cls && num && !isNaN(cls) && !isNaN(num)) {
+                            allStudents.push({
+                                grade: grade ? String(grade).trim() : '',
+                                classId: String(cls).trim(),
+                                number: parseInt(num),
+                                name: String(name).trim()
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error("Error:", e);
+                }
+            }
+
+            if (allStudents.length === 0) {
+                alert('학생 명단을 추출하지 못했습니다. 나이스에서 내려받은 원본 엑셀 파일이 맞는지 확인해 주세요.');
+                return;
+            }
+
+            const stats = allStudents.reduce((acc, s) => {
+                if (!acc[s.classId]) acc[s.classId] = { count: 0, grade: s.grade, min: 999, max: 0 };
+                acc[s.classId].count++;
+                acc[s.classId].min = Math.min(acc[s.classId].min, s.number);
+                acc[s.classId].max = Math.max(acc[s.classId].max, s.number);
+                return acc;
+            }, {});
+
+            classConfigs = Object.keys(stats).sort((a,b) => parseInt(a)-parseInt(b)).map(cls => ({
+                className: cls,
+                grade: stats[cls].grade,
+                totalCount: stats[cls].count,
+                minNum: stats[cls].min,
+                maxNum: stats[cls].max,
+                boundaryNumber: 15,
+                boundaryType: 'UNTIL_MAIN'
+            }));
+
+            renderConfigs();
+            document.getElementById('totalStudentCount').innerText = `총 인원: ${allStudents.length}명`;
+            document.getElementById('configSection').classList.remove('hidden');
+            window.scrollTo({ top: document.getElementById('configSection').offsetTop - 20, behavior: 'smooth' });
+        }
+
+        function renderConfigs() {
+            const tbody = document.getElementById('configsTableBody');
+            tbody.innerHTML = classConfigs.map((config, idx) => `
+                <tr class="border-b border-slate-50 hover:bg-slate-50 transition">
+                    <td class="py-4 pl-2 font-bold text-indigo-600">${config.className}반</td>
+                    <td class="text-center font-semibold text-slate-500">${config.totalCount}명</td>
+                    <td class="py-2">
+                        <input type="number" value="${config.boundaryNumber}" 
+                               onchange="updateConfig(${idx}, 'boundaryNumber', this.value)"
+                               class="w-16 px-2 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500">
+                    </td>
+                    <td>
+                        <select onchange="updateConfig(${idx}, 'boundaryType', this.value)"
+                                class="px-2 py-2 border border-slate-200 rounded-lg outline-none bg-white text-sm">
+                            <option value="UNTIL_MAIN" ${config.boundaryType === 'UNTIL_MAIN' ? 'selected' : ''}>번까지 본반</option>
+                            <option value="FROM_MAIN" ${config.boundaryType === 'FROM_MAIN' ? 'selected' : ''}>번부터 본반</option>
+                        </select>
+                    </td>
+                    <td id="preview-main-${idx}" class="text-sm text-indigo-500 font-medium">-</td>
+                    <td id="preview-moving-${idx}" class="text-sm text-rose-400 font-medium">-</td>
+                </tr>
+            `).join('');
+            updatePreviews();
+        }
+
+        function updateConfig(idx, field, value) {
+            classConfigs[idx][field] = value;
+            updatePreviews();
+        }
+
+        function updatePreviews() {
+            classConfigs.forEach((config, idx) => {
+                const b = parseInt(config.boundaryNumber);
+                const classStudents = allStudents.filter(s => s.classId === config.className);
+                let mainCount = 0;
+                classStudents.forEach(s => {
+                    const isMain = config.boundaryType === 'UNTIL_MAIN' ? s.number <= b : s.number >= b;
+                    if (isMain) mainCount++;
+                });
+                document.getElementById(`preview-main-${idx}`).innerText = `${mainCount}명`;
+                document.getElementById(`preview-moving-${idx}`).innerText = `${classStudents.length - mainCount}명`;
+            });
+        }
+
+        function generateLists() {
+            const subject = document.getElementById('subjectName').value || '교과';
+            const printArea = document.getElementById('printArea');
+            printArea.innerHTML = '';
+
+            const studentsByClass = allStudents.reduce((acc, s) => {
+                if (!acc[s.classId]) acc[s.classId] = [];
+                acc[s.classId].push(s);
+                return acc;
+            }, {});
+
+            const resultsHtml = classConfigs.map((config) => {
+                const classStudents = studentsByClass[config.className];
+                if (!classStudents) return '';
+
+                const main = [];
+                const moving = [];
+                const boundary = parseInt(config.boundaryNumber);
+
+                classStudents.sort((a, b) => a.number - b.number);
+
+                classStudents.forEach(s => {
+                    const isMain = config.boundaryType === 'UNTIL_MAIN' ? s.number <= boundary : s.number >= boundary;
+                    if (isMain) main.push(s); else moving.push(s);
+                });
+
+                let mainRange = "";
+                let movingRange = "";
+
+                if (config.boundaryType === 'UNTIL_MAIN') {
+                    mainRange = `${config.minNum}번 ~ ${boundary}번`;
+                    movingRange = `${boundary + 1}번 ~ ${config.maxNum}번`;
+                } else {
+                    mainRange = `${boundary}번 ~ ${config.maxNum}번`;
+                    movingRange = `${config.minNum}번 ~ ${boundary - 1}번`;
+                }
+
+                return `
+                    <div class="page-break print-card bg-white p-10 mb-8 rounded-3xl border border-slate-200 shadow-sm">
+                        <div class="text-center border-b-8 border-slate-900 pb-6 mb-10">
+                            <h2 class="text-4xl font-black mb-3 tracking-tight">${subject} (${config.grade || '?'}학년 ${config.className}반)</h2>
+                            <p class="text-xl font-bold text-slate-600 flex justify-center items-center gap-6">
+                                <span class="text-indigo-600">본반: ${mainRange}</span>
+                                <span class="text-rose-500">이동반: ${movingRange}</span>
+                                <span class="text-slate-400 font-medium text-base">전체 ${config.totalCount}명 (본반 ${main.length} / 이동반 ${moving.length})</span>
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-0 border-2 border-slate-900 rounded-xl overflow-hidden min-h-[500px]">
+                            <!-- 본반 영역 -->
+                            <div class="p-6">
+                                <h3 class="text-2xl font-black bg-slate-900 text-white p-3 rounded-lg text-center mb-6">⭐ 본반 명단</h3>
+                                <div class="grid grid-cols-1 gap-1">
+                                    ${main.map(s => `
+                                        <div class="flex items-center border-b border-slate-200 py-2 text-xl">
+                                            <span class="w-48 text-slate-500 font-bold text-base whitespace-nowrap">${s.grade}학년 ${s.classId}반 ${s.number}번</span>
+                                            <span class="font-black text-slate-800 ml-4">${s.name}</span>
+                                            <div class="ml-auto w-12 h-7 border border-slate-300 rounded shadow-inner"></div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            <!-- 이동반 영역 -->
+                            <div class="p-6 border-l-4 border-dashed border-slate-900 print-divider">
+                                <h3 class="text-2xl font-black bg-slate-200 text-slate-700 p-3 rounded-lg text-center mb-6">✈️ 이동반 명단</h3>
+                                <div class="grid grid-cols-1 gap-1">
+                                    ${moving.map(s => `
+                                        <div class="flex items-center border-b border-slate-200 py-2 text-xl">
+                                            <span class="w-48 text-slate-400 font-bold text-base whitespace-nowrap">${s.grade}학년 ${s.classId}반 ${s.number}번</span>
+                                            <span class="font-black text-slate-500 ml-4">${s.name}</span>
+                                            <div class="ml-auto w-12 h-7 border border-slate-300 rounded shadow-inner"></div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            printArea.innerHTML = `
+                <div class="no-print flex justify-center mb-8">
+                    <button onclick="window.print()" class="px-12 py-5 bg-indigo-600 text-white font-black rounded-full hover:bg-indigo-700 transition shadow-2xl scale-110 flex items-center gap-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        지금 바로 인쇄하기 (A4 가로 방향)
+                    </button>
+                </div>
+                ${resultsHtml}
+            `;
+
+            window.scrollTo({ top: printArea.offsetTop - 20, behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
