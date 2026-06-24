@@ -15,31 +15,28 @@
         }
 
         @media print {
-            /* 인쇄 시 숨길 요소들 확실하게 제거 */
             .no-print { display: none !important; margin: 0 !important; padding: 0 !important; }
             .print-area { display: block !important; }
             .page-break { page-break-after: always; }
             
-            /* Body와 Html의 여백 완벽 제거 */
             html, body { 
                 margin: 0 !important; 
                 padding: 0 !important; 
                 background-color: white; 
             }
             
-            /* A4 1장에 무조건 꽉 차게 만들기 위한 핵심 컨테이너 */
             .print-card { 
                 border: none !important; 
                 box-shadow: none !important; 
                 margin: 0 !important; 
                 padding: 0 !important;
                 width: 100% !important;
-                height: 100vh !important; /* 브라우저 인쇄 영역 100% 사용 */
+                height: 100vh !important; 
                 max-height: 100vh !important;
                 display: flex !important;
                 flex-direction: column !important;
                 box-sizing: border-box !important;
-                overflow: hidden !important; /* 원천 차단 */
+                overflow: hidden !important; 
                 page-break-inside: avoid !important;
             }
             
@@ -336,7 +333,6 @@
                 document.head.appendChild(styleElement);
             }
             
-            // 인쇄용 물리적 여백을 5mm로 타이트하게 설정
             styleElement.innerHTML = `@page { size: A4 ${orientation}; margin: 5mm; }`;
             
             setTimeout(() => {
@@ -381,11 +377,14 @@
                     movingRange = `${config.minNum}번 ~ ${boundary - 1}번`;
                 }
 
+                // [핵심 로직] 늘어남 방지 및 높이 동기화
                 const maxRows = Math.max(main.length, moving.length, 1);
                 
-                // 줄 간격을 더 타이트하게 확보하기 위한 스케일
-                // 인원이 늘어날수록 폰트가 유연하게 작아집니다.
-                const scale = Math.min(1, 14.5 / maxRows);
+                // 인원이 아무리 적어도 15명을 기본 베이스 공간으로 잡습니다 (억지로 안 커짐)
+                const effectiveRows = Math.max(15, maxRows); 
+                
+                const scale = 15 / effectiveRows; // 15명 이하면 1 (정상크기), 초과하면 비율대로 작아짐
+                const rowHeightPct = (100 / effectiveRows).toFixed(4); // 양쪽 동일하게 정확한 % 높이 분할
                 
                 const headerTitleFs = (1.875 * scale).toFixed(3) + 'rem';
                 const headerDescFs = (1.125 * scale).toFixed(3) + 'rem';
@@ -399,7 +398,6 @@
                 const boxW = (2.5 * scale).toFixed(3) + 'rem';
                 const boxH = (1.5 * scale).toFixed(3) + 'rem';
 
-                // 주의: print:mb-0 클래스를 통해 인쇄 시 외부 여백 차단
                 return `
                     <div class="page-break print-card bg-white mb-8 print:mb-0 rounded-3xl border border-slate-200 shadow-sm flex flex-col">
                         <div class="text-center border-b-4 print:border-b-2 border-slate-900 mb-4 print:mb-2 flex-shrink-0" style="padding-bottom: ${headerPb};">
@@ -417,7 +415,7 @@
                                 <h3 class="font-black bg-slate-900 text-white p-2 rounded-lg text-center mb-3 print:mb-1 flex-shrink-0" style="font-size: ${listTitleFs};">⭐ 본반 명단 (${main.length}명)</h3>
                                 <div class="flex-1 flex flex-col justify-start">
                                     ${main.map(s => `
-                                        <div class="flex flex-1 items-center justify-between border-b border-slate-200 print:py-0" style="min-height: 0;">
+                                        <div class="flex items-center justify-between border-b border-slate-200 print:py-0" style="flex: 0 0 ${rowHeightPct}%; box-sizing: border-box;">
                                             <div class="flex items-center gap-2 w-full">
                                                 <span class="text-slate-500 font-bold whitespace-nowrap flex-shrink-0 leading-none" style="font-size: ${idFs}; width: ${idWidth}; text-align: left;">
                                                     ${s.grade}학년 ${s.classId}반 ${s.number}번
@@ -436,7 +434,7 @@
                                 <h3 class="font-black bg-slate-200 text-slate-700 p-2 rounded-lg text-center mb-3 print:mb-1 flex-shrink-0" style="font-size: ${listTitleFs};">✈️ 이동반 명단 (${moving.length}명)</h3>
                                 <div class="flex-1 flex flex-col justify-start">
                                     ${moving.map(s => `
-                                        <div class="flex flex-1 items-center justify-between border-b border-slate-200 print:py-0" style="min-height: 0;">
+                                        <div class="flex items-center justify-between border-b border-slate-200 print:py-0" style="flex: 0 0 ${rowHeightPct}%; box-sizing: border-box;">
                                             <div class="flex items-center gap-2 w-full">
                                                 <span class="text-slate-400 font-bold whitespace-nowrap flex-shrink-0 leading-none" style="font-size: ${idFs}; width: ${idWidth}; text-align: left;">
                                                     ${s.grade}학년 ${s.classId}반 ${s.number}번
